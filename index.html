@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 垃圾分類辨識專題</title>
+</head>
+<body>
+
+<div><h2>AI垃圾分類助手</h2></div>
+
+<input type="file" id="file-input" accept="image/*" style="margin-bottom: 15px;" />
+
+<br />
+
+<img id="image-preview" style="max-width: 300px; max-height: 300px; display: none; margin-bottom: 15px; border: 1px solid #ccc;" />
+
+<div id="label-container"></div>
+
+<div id="reminder-container" style="font-size: 24px; color: #007bff; font-weight: bold; margin-top: 15px; background-color: #f8f9fa; padding: 15px; border-radius: 5px; max-width: 450px; line-height: 1.5;">
+    請上傳一張垃圾照片進行辨識...
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+<script type="text/javascript">
+
+    // 最終版模型的連結
+    const URL = "https://teachablemachine.withgoogle.com/models/mGQtNXsKL/";
+
+    let model, labelContainer, maxPredictions;
+
+    // 網頁載入時自動初始化模型
+    async function init() {
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        // 載入模型與權重
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        labelContainer = document.getElementById("label-container");
+        labelContainer.innerHTML = ""; 
+        for (let i = 0; i < maxPredictions; i++) {
+            labelContainer.appendChild(document.createElement("div"));
+        }
+        
+        // 監聽圖片上傳
+        document.getElementById('file-input').addEventListener('change', handleImageUpload);
+    }
+
+    // 處理圖片上傳與預覽
+    function handleImageUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const imgElement = document.getElementById('image-preview');
+            imgElement.src = e.target.result;
+            imgElement.style.display = "block"; 
+
+            imgElement.onload = async function() {
+                await predict(imgElement);
+            }
+        }
+        reader.readAsDataURL(file);
+    }
+
+    // 運行 AI 模型辨識圖片
+    async function predict(imgElement) {
+        const prediction = await model.predict(imgElement);
+        
+        // 顯示各個標籤的機率百分比
+        for (let i = 0; i < maxPredictions; i++) {
+            const classPrediction =
+                prediction[i].className + ": " + (prediction[i].probability * 100).toFixed(0) + "%";
+            labelContainer.childNodes[i].innerHTML = classPrediction;
+        }
+
+        // 找出目前圖片中機率最高的垃圾類別
+        let highestPrediction = { className: "", probability: 0 };
+        for (let i = 0; i < maxPredictions; i++) {
+            if (prediction[i].probability > highestPrediction.probability) {
+                highestPrediction = prediction[i];
+            }
+        }
+
+        const reminderDiv = document.getElementById("reminder-container");
+
+        // 要求 3：只要某個種類超過 85% (0.85) 就顯示提醒
+        if (highestPrediction.probability > 0.85) {
+            // 💡 修正對應：標籤名稱精準匹配最終版的 "Recyclable（回收物）"
+            switch (highestPrediction.className) {
+                case "General Waste（一般垃圾）":
+                    // 要求 1 & 4：更新一般垃圾的小提醒
+                    reminderDiv.innerHTML = "💡 小提醒：可回收物請分類丟棄。";
+                    reminderDiv.style.color = "#6c757d"; // 灰色
+                    break;
+                case "Recyclable（回收物）":
+                    // 要求 1 & 4：更新回收物的小提醒（換行顯示）
+                    reminderDiv.innerHTML = "💡 小提醒：<br>1. 一般垃圾請分離<br>2. 容器請清洗<br>3. 外包裝去除";
+                    reminderDiv.style.color = "#28a745"; // 綠色
+                    break;
+                case "Food Waste（廚餘）":
+                    // 要求 1 & 4：更新廚餘的小提醒
+                    reminderDiv.innerHTML = "💡 小提醒：請瀝乾水分 不可混入塑膠。";
+                    reminderDiv.style.color = "#fd7e14"; // 橘色
+                    break;
+                default:
+                    reminderDiv.innerHTML = "無法確認垃圾種類，請換張角度清晰的照片試試。";
+                    reminderDiv.style.color = "#007bff";
+            }
+        } else {
+            // 如果最高機率小於 85% 則提示信心度不足
+            reminderDiv.innerHTML = "正在辨識中，或 AI 信心度不足 85%...";
+            reminderDiv.style.color = "#007bff";
+        }
+    }
+
+    // 啟動網頁初始化
+    init();
+</script>
+
+</body>
+</html>
